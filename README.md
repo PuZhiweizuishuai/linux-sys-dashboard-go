@@ -1,32 +1,35 @@
-# Linux 系统状态监控面板
+# Linux System Status Monitor Dashboard
 
-一款使用 GO 开发的 Linux 系统状态监控面板
+[中文](README_ZH_CN.md)
 
-## 功能
+A lightweight Linux system monitoring dashboard built with Go.
 
-- 监控 CPU、内存、磁盘、网络等系统状态
-- 可视化展示系统状态，历史状态
-- 支持主题切换（暗黑/亮）
-- 支持配置账号密码验证
-- 支持系统异常监控记录
+## Features
 
-## 截图
+- Monitor real-time system status including CPU, memory, disk, and network usage
+- Visualize current and historical system metrics
+- Toggle between light and dark themes
+- Support for multiple languages (English, Chinese, Korean, Japanese) or more
+- Built-in username and password authentication
+- System anomaly tracking and logging
 
-### 亮色主题
+## Screenshots
 
-![亮色主题](./img/home-light.png)
+### Light Theme
 
-
-### 暗黑主题
-
-![暗黑主题](./img/home-dark.png)
+![亮色主题](./img/home-light-en.png)
 
 
-## 快速运行
+### Dark Theme
 
-配置 GO 环境
+![暗黑主题](./img/home-dark-en.png)
 
-配置 config.json 配置文件
+
+## Quick Start
+
+Configure the GO environment
+
+Configure the config.json configuration file    
 
 ```
 go mod tidy

@@ -343,15 +343,26 @@ func collectNet() []NetIface {
 
 // GetPublicIP 获取公网 IPv4/IPv6，带缓存
 func GetPublicIP(refresh bool) PublicIP {
-	ipMu.Lock()
-	defer ipMu.Unlock()
-
-	if !refresh && (ipCache.IPv4 != "" || ipCache.IPv6 != "") {
-		return ipCache
+	// 非刷新且已有缓存：仅短暂加锁读取后返回
+	if !refresh {
+		ipMu.Lock()
+		cached := ipCache
+		ipMu.Unlock()
+		if cached.IPv4 != "" || cached.IPv6 != "" {
+			return cached
+		}
 	}
 
-	ipv4 := fetchIP("https://api.ipify.org")
-	ipv6 := fetchIP("https://api64.ipify.org")
+	// 并发获取 IPv4/IPv6：原串行 5s+5s 最长 10s，且全程持锁——与后台定时刷新
+	// 争用 ipMu 时，刷新请求可能等待 10s 锁 + 10s 抓取 ≈ 20s，超过 HTTP
+	// WriteTimeout(15s) 导致前端拿到被截断的响应、res.json() 抛错被吞掉，
+	// 表现为"点了刷新但前端不更新"。并发后约 5s，且不在抓取期间持锁。
+	var ipv4, ipv6 string
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); ipv4 = fetchIP("https://api.ipify.org") }()
+	go func() { defer wg.Done(); ipv6 = fetchIP("https://api64.ipify.org") }()
+	wg.Wait()
 	// 排除 IPv4 被填入 IPv6 通道的情况
 	if ipv6 != "" && !strings.Contains(ipv6, ":") {
 		if ipv4 == "" {
@@ -360,12 +371,15 @@ func GetPublicIP(refresh bool) PublicIP {
 		ipv6 = ""
 	}
 
-	ipCache = PublicIP{
+	result := PublicIP{
 		IPv4:    ipv4,
 		IPv6:    ipv6,
 		Updated: time.Now().Unix(),
 	}
-	return ipCache
+	ipMu.Lock()
+	ipCache = result
+	ipMu.Unlock()
+	return result
 }
 
 func fetchIP(url string) string {

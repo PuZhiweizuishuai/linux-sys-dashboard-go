@@ -20,12 +20,12 @@
     <div id="login-overlay" class="login-overlay hidden">
         <div class="login-card">
             <div class="login-logo">🍓</div>
-            <h2>系统监控</h2>
-            <p class="login-sub">请输入账号密码登录</p>
+            <h2 data-i18n="login.title">系统监控</h2>
+            <p class="login-sub" data-i18n="login.subtitle">请输入账号密码登录</p>
             <form id="login-form">
-                <input type="text" id="login-user" placeholder="用户名" autocomplete="username" required>
-                <input type="password" id="login-pass" placeholder="密码" autocomplete="current-password" required>
-                <button type="submit" id="login-btn">登 录</button>
+                <input type="text" id="login-user" placeholder="用户名" data-i18n-ph="login.username" autocomplete="username" required>
+                <input type="password" id="login-pass" placeholder="密码" data-i18n-ph="login.password" autocomplete="current-password" required>
+                <button type="submit" id="login-btn" data-i18n="login.submit">登 录</button>
                 <div id="login-error" class="login-error"></div>
             </form>
         </div>
@@ -37,21 +37,28 @@
             <div class="topbar-left">
                 <span class="logo">🍓</span>
                 <div>
-                    <h1>系统状态监控</h1>
+                    <h1 data-i18n="topbar.title">系统状态监控</h1>
                     <span id="hostname" class="hostname">--</span>
                 </div>
             </div>
             <div class="topbar-right">
                 <div class="status-pill" id="status-pill">
                     <span class="dot"></span>
-                    <span id="status-text">连接中</span>
+                    <span id="status-text" data-i18n="status.connecting">连接中</span>
                 </div>
                 <div class="uptime-block">
-                    <span class="uptime-label">运行时间</span>
+                    <span class="uptime-label" data-i18n="uptime.label">运行时间</span>
                     <span id="uptime" class="uptime-value">--</span>
                 </div>
-                <button id="logout-btn" class="logout-btn hidden">退出</button>
-                <button id="theme-toggle" class="theme-toggle" title="切换主题">☀️</button>
+                <button id="logout-btn" class="logout-btn hidden" data-i18n="logout">退出</button>
+                <div class="lang-dropdown" id="lang-dropdown">
+                    <button type="button" id="lang-select" class="lang-select" title="切换语言" data-i18n-title="lang.toggle" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="lang-current">中文</span>
+                        <svg class="lang-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <div class="lang-menu" id="lang-menu" role="listbox"></div>
+                </div>
+                <button id="theme-toggle" class="theme-toggle" title="切换主题" data-i18n-title="theme.toggle">☀️</button>
             </div>
         </header>
 
@@ -61,7 +68,7 @@
                 <div class="stat-card">
                     <div class="stat-head">
                         <span class="stat-icon cpu">⚙</span>
-                        <span class="stat-title">CPU 使用率</span>
+                        <span class="stat-title" data-i18n="stat.cpu">CPU 使用率</span>
                     </div>
                     <div class="gauge-wrap">
                         <canvas class="gauge" data-gauge="cpu" width="160" height="160"></canvas>
@@ -73,7 +80,7 @@
                 <div class="stat-card">
                     <div class="stat-head">
                         <span class="stat-icon mem">🧠</span>
-                        <span class="stat-title">内存使用率</span>
+                        <span class="stat-title" data-i18n="stat.mem">内存使用率</span>
                     </div>
                     <div class="gauge-wrap">
                         <canvas class="gauge" data-gauge="mem" width="160" height="160"></canvas>
@@ -85,7 +92,7 @@
                 <div class="stat-card">
                     <div class="stat-head">
                         <span class="stat-icon disk">💾</span>
-                        <span class="stat-title">存储使用率</span>
+                        <span class="stat-title" data-i18n="stat.disk">存储使用率</span>
                     </div>
                     <div class="gauge-wrap">
                         <canvas class="gauge" data-gauge="disk" width="160" height="160"></canvas>
@@ -97,7 +104,7 @@
                 <div class="stat-card">
                     <div class="stat-head">
                         <span class="stat-icon temp">🌡</span>
-                        <span class="stat-title">CPU 温度</span>
+                        <span class="stat-title" data-i18n="stat.temp">CPU 温度</span>
                     </div>
                     <div class="gauge-wrap">
                         <canvas class="gauge temp-gauge" data-gauge="temp" width="160" height="160"></canvas>
@@ -110,7 +117,7 @@
             <!-- CPU 多核 -->
             <section class="panel">
                 <div class="panel-head">
-                    <h2>CPU 多核心使用率</h2>
+                    <h2 data-i18n="panel.cores">CPU 多核心使用率</h2>
                     <span class="panel-sub" id="cores-sub">--</span>
                 </div>
                 <div class="cores-grid" id="cores-grid"></div>
@@ -119,29 +126,29 @@
             <!-- 历史图表 -->
             <section class="panel">
                 <div class="panel-head">
-                    <h2>历史趋势</h2>
+                    <h2 data-i18n="panel.history">历史趋势</h2>
                     <div class="range-tabs" id="range-tabs">
-                        <button data-hours="1" class="active">1小时</button>
-                        <button data-hours="6">6小时</button>
-                        <button data-hours="24">24小时</button>
-                        <button data-hours="168">7天</button>
+                        <button data-hours="1" class="active" data-i18n="range.1h">1小时</button>
+                        <button data-hours="6" data-i18n="range.6h">6小时</button>
+                        <button data-hours="24" data-i18n="range.24h">24小时</button>
+                        <button data-hours="168" data-i18n="range.7d">7天</button>
                     </div>
                 </div>
                 <div class="charts-grid">
                     <div class="chart-box">
-                        <div class="chart-title">CPU 使用率 (%)</div>
+                        <div class="chart-title" data-i18n="chart.cpu">CPU 使用率 (%)</div>
                         <canvas class="line-chart" data-chart="cpu"></canvas>
                     </div>
                     <div class="chart-box">
-                        <div class="chart-title">内存使用率 (%)</div>
+                        <div class="chart-title" data-i18n="chart.mem">内存使用率 (%)</div>
                         <canvas class="line-chart" data-chart="mem"></canvas>
                     </div>
                     <div class="chart-box">
-                        <div class="chart-title">CPU 温度 (°C)</div>
+                        <div class="chart-title" data-i18n="chart.temp">CPU 温度 (°C)</div>
                         <canvas class="line-chart" data-chart="temp"></canvas>
                     </div>
                     <div class="chart-box">
-                        <div class="chart-title">CPU / 内存对比 (%)</div>
+                        <div class="chart-title" data-i18n="chart.combo">CPU / 内存对比 (%)</div>
                         <canvas class="line-chart" data-chart="combo"></canvas>
                     </div>
                 </div>
@@ -150,18 +157,18 @@
             <!-- 网络 -->
             <section class="panel">
                 <div class="panel-head">
-                    <h2>网络信息</h2>
-                    <button id="refresh-ip-btn" class="ghost-btn">刷新公网IP</button>
+                    <h2 data-i18n="panel.network">网络信息</h2>
+                    <button id="refresh-ip-btn" class="ghost-btn" data-i18n="net.refresh">刷新公网IP</button>
                 </div>
                 <div class="net-grid">
                     <div class="net-card public-card">
                         <div class="net-card-head">
                             <span class="net-icon">🌐</span>
-                            <span class="net-name">公网地址</span>
+                            <span class="net-name" data-i18n="net.public">公网地址</span>
                         </div>
-                        <div class="ip-row"><span class="ip-label">IPv4</span><span class="ip-value" id="pub-ipv4">获取中...</span></div>
-                        <div class="ip-row"><span class="ip-label">IPv6</span><span class="ip-value" id="pub-ipv6">获取中...</span></div>
-                        <div class="ip-row"><span class="ip-label">更新</span><span class="ip-value" id="pub-updated">--</span></div>
+                        <div class="ip-row"><span class="ip-label" data-i18n="net.ipv4">IPv4</span><span class="ip-value" id="pub-ipv4">获取中...</span></div>
+                        <div class="ip-row"><span class="ip-label" data-i18n="net.ipv6">IPv6</span><span class="ip-value" id="pub-ipv6">获取中...</span></div>
+                        <div class="ip-row"><span class="ip-label" data-i18n="net.updated">更新</span><span class="ip-value" id="pub-updated">--</span></div>
                     </div>
                     <div id="net-cards" class="net-cards-list"></div>
                 </div>
@@ -170,23 +177,23 @@
             <!-- CPU 告警记录 -->
             <section class="panel">
                 <div class="panel-head">
-                    <h2>CPU 告警记录</h2>
-                    <span class="panel-sub">CPU 持续超阈值时自动抓取进程快照</span>
+                    <h2 data-i18n="panel.alerts">CPU 告警记录</h2>
+                    <span class="panel-sub" data-i18n="alerts.sub">CPU 持续超阈值时自动抓取进程快照</span>
                 </div>
                 <div class="alerts-wrap">
                     <table class="alert-table">
                         <thead>
                             <tr>
-                                <th>时间</th>
-                                <th>CPU</th>
-                                <th>内存</th>
-                                <th>进程数</th>
-                                <th>触发原因</th>
-                                <th>操作</th>
+                                <th data-i18n="alerts.col.time">时间</th>
+                                <th data-i18n="alerts.col.cpu">CPU</th>
+                                <th data-i18n="alerts.col.mem">内存</th>
+                                <th data-i18n="alerts.col.procs">进程数</th>
+                                <th data-i18n="alerts.col.reason">触发原因</th>
+                                <th data-i18n="alerts.col.action">操作</th>
                             </tr>
                         </thead>
                         <tbody id="alerts-list">
-                            <tr><td colspan="6" class="alert-empty">暂无告警记录</td></tr>
+                            <tr><td colspan="6" class="alert-empty" data-i18n="alerts.empty">暂无告警记录</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -194,23 +201,26 @@
 
             <!-- 设备信息 -->
             <section class="panel">
-                <div class="panel-head"><h2>设备信息</h2></div>
+                <div class="panel-head"><h2 data-i18n="panel.device">设备信息</h2></div>
                 <div class="info-grid" id="info-grid">
-                    <div class="info-item"><span class="info-key">主机名</span><span class="info-val" id="i-hostname">--</span></div>
-                    <div class="info-item"><span class="info-key">操作系统</span><span class="info-val" id="i-os">--</span></div>
-                    <div class="info-item"><span class="info-key">平台版本</span><span class="info-val" id="i-platform">--</span></div>
-                    <div class="info-item"><span class="info-key">CPU 型号</span><span class="info-val" id="i-cpu">--</span></div>
-                    <div class="info-item"><span class="info-key">核心数</span><span class="info-val" id="i-cores">--</span></div>
-                    <div class="info-item"><span class="info-key">启动时间</span><span class="info-val" id="i-boot">--</span></div>
+                    <div class="info-item"><span class="info-key" data-i18n="device.hostname">主机名</span><span class="info-val" id="i-hostname">--</span></div>
+                    <div class="info-item"><span class="info-key" data-i18n="device.os">操作系统</span><span class="info-val" id="i-os">--</span></div>
+                    <div class="info-item"><span class="info-key" data-i18n="device.platform">平台版本</span><span class="info-val" id="i-platform">--</span></div>
+                    <div class="info-item"><span class="info-key" data-i18n="device.cpu">CPU 型号</span><span class="info-val" id="i-cpu">--</span></div>
+                    <div class="info-item"><span class="info-key" data-i18n="device.cores">核心数</span><span class="info-val" id="i-cores">--</span></div>
+                    <div class="info-item"><span class="info-key" data-i18n="device.boot">启动时间</span><span class="info-val" id="i-boot">--</span></div>
                 </div>
             </section>
 
             <footer class="footer">
-                <span class="foot-brand">系统状态监控器</span>
+                <span class="foot-brand" data-i18n="footer.brand">系统状态监控器</span>
                 <span class="foot-sep">·</span>
-                <span>数据每分钟采集，保留7天</span>
+                <span data-i18n="footer.collect">数据每分钟采集，保留7天</span>
                 <span class="foot-sep">·</span>
-                <a class="foot-link" href="https://www.buguagaoshu.com" target="_blank">不挂高数出品</a>
+                <a class="foot-link" href="https://www.buguagaoshu.com" target="_blank" rel="noopener noreferrer" data-i18n="footer.vendor">不挂高数出品</a>
+                <span class="foot-sep">·</span>
+                <span data-i18n="footer.opensource">开源地址</span>
+                <a class="foot-link" href="https://github.com/PuZhiweizuishuai/linux-sys-dashboard-go" target="_blank" rel="noopener noreferrer" data-i18n="footer.github">GitHub</a>
             </footer>
         </main>
     </div>
@@ -222,7 +232,7 @@
     <div id="alert-modal" class="modal-overlay hidden">
         <div class="modal-card">
             <div class="modal-head">
-                <h3>进程快照详情</h3>
+                <h3 data-i18n="alerts.detail.title">进程快照详情</h3>
                 <button id="alert-modal-close" class="modal-close">×</button>
             </div>
             <div id="alert-modal-body" class="modal-body"></div>
