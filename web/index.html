@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>系统状态监控</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍓</text></svg>">
+    <script>
+        // 在解析 body 前应用主题，避免切换闪烁
+        (function () {
+            try { var t = localStorage.getItem('rpi_theme') || 'dark'; }
+            catch (e) { var t = 'dark'; }
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
+</head>
+<body>
+    <!-- 登录遮罩 -->
+    <div id="login-overlay" class="login-overlay hidden">
+        <div class="login-card">
+            <div class="login-logo">🍓</div>
+            <h2>系统监控</h2>
+            <p class="login-sub">请输入账号密码登录</p>
+            <form id="login-form">
+                <input type="text" id="login-user" placeholder="用户名" autocomplete="username" required>
+                <input type="password" id="login-pass" placeholder="密码" autocomplete="current-password" required>
+                <button type="submit" id="login-btn">登 录</button>
+                <div id="login-error" class="login-error"></div>
+            </form>
+        </div>
+    </div>
+
+    <div id="app" class="app hidden">
+        <!-- 顶部栏 -->
+        <header class="topbar">
+            <div class="topbar-left">
+                <span class="logo">🍓</span>
+                <div>
+                    <h1>系统状态监控</h1>
+                    <span id="hostname" class="hostname">--</span>
+                </div>
+            </div>
+            <div class="topbar-right">
+                <div class="status-pill" id="status-pill">
+                    <span class="dot"></span>
+                    <span id="status-text">连接中</span>
+                </div>
+                <div class="uptime-block">
+                    <span class="uptime-label">运行时间</span>
+                    <span id="uptime" class="uptime-value">--</span>
+                </div>
+                <button id="logout-btn" class="logout-btn hidden">退出</button>
+                <button id="theme-toggle" class="theme-toggle" title="切换主题">☀️</button>
+            </div>
+        </header>
+
+        <main class="main">
+            <!-- 概览卡片 -->
+            <section class="cards-grid">
+                <div class="stat-card">
+                    <div class="stat-head">
+                        <span class="stat-icon cpu">⚙</span>
+                        <span class="stat-title">CPU 使用率</span>
+                    </div>
+                    <div class="gauge-wrap">
+                        <canvas class="gauge" data-gauge="cpu" width="160" height="160"></canvas>
+                        <div class="gauge-text" id="cpu-text">--</div>
+                    </div>
+                    <div class="stat-foot" id="cpu-model">--</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-head">
+                        <span class="stat-icon mem">🧠</span>
+                        <span class="stat-title">内存使用率</span>
+                    </div>
+                    <div class="gauge-wrap">
+                        <canvas class="gauge" data-gauge="mem" width="160" height="160"></canvas>
+                        <div class="gauge-text" id="mem-text">--</div>
+                    </div>
+                    <div class="stat-foot" id="mem-detail">--</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-head">
+                        <span class="stat-icon disk">💾</span>
+                        <span class="stat-title">存储使用率</span>
+                    </div>
+                    <div class="gauge-wrap">
+                        <canvas class="gauge" data-gauge="disk" width="160" height="160"></canvas>
+                        <div class="gauge-text" id="disk-text">--</div>
+                    </div>
+                    <div class="stat-foot" id="disk-detail">--</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-head">
+                        <span class="stat-icon temp">🌡</span>
+                        <span class="stat-title">CPU 温度</span>
+                    </div>
+                    <div class="gauge-wrap">
+                        <canvas class="gauge temp-gauge" data-gauge="temp" width="160" height="160"></canvas>
+                        <div class="gauge-text" id="temp-text">--</div>
+                    </div>
+                    <div class="stat-foot" id="temp-detail">--</div>
+                </div>
+            </section>
+
+            <!-- CPU 多核 -->
+            <section class="panel">
+                <div class="panel-head">
+                    <h2>CPU 多核心使用率</h2>
+                    <span class="panel-sub" id="cores-sub">--</span>
+                </div>
+                <div class="cores-grid" id="cores-grid"></div>
+            </section>
+
+            <!-- 历史图表 -->
+            <section class="panel">
+                <div class="panel-head">
+                    <h2>历史趋势</h2>
+                    <div class="range-tabs" id="range-tabs">
+                        <button data-hours="1" class="active">1小时</button>
+                        <button data-hours="6">6小时</button>
+                        <button data-hours="24">24小时</button>
+                        <button data-hours="168">7天</button>
+                    </div>
+                </div>
+                <div class="charts-grid">
+                    <div class="chart-box">
+                        <div class="chart-title">CPU 使用率 (%)</div>
+                        <canvas class="line-chart" data-chart="cpu"></canvas>
+                    </div>
+                    <div class="chart-box">
+                        <div class="chart-title">内存使用率 (%)</div>
+                        <canvas class="line-chart" data-chart="mem"></canvas>
+                    </div>
+                    <div class="chart-box">
+                        <div class="chart-title">CPU 温度 (°C)</div>
+                        <canvas class="line-chart" data-chart="temp"></canvas>
+                    </div>
+                    <div class="chart-box">
+                        <div class="chart-title">CPU / 内存对比 (%)</div>
+                        <canvas class="line-chart" data-chart="combo"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 网络 -->
+            <section class="panel">
+                <div class="panel-head">
+                    <h2>网络信息</h2>
+                    <button id="refresh-ip-btn" class="ghost-btn">刷新公网IP</button>
+                </div>
+                <div class="net-grid">
+                    <div class="net-card public-card">
+                        <div class="net-card-head">
+                            <span class="net-icon">🌐</span>
+                            <span class="net-name">公网地址</span>
+                        </div>
+                        <div class="ip-row"><span class="ip-label">IPv4</span><span class="ip-value" id="pub-ipv4">获取中...</span></div>
+                        <div class="ip-row"><span class="ip-label">IPv6</span><span class="ip-value" id="pub-ipv6">获取中...</span></div>
+                        <div class="ip-row"><span class="ip-label">更新</span><span class="ip-value" id="pub-updated">--</span></div>
+                    </div>
+                    <div id="net-cards" class="net-cards-list"></div>
+                </div>
+            </section>
+
+            <!-- CPU 告警记录 -->
+            <section class="panel">
+                <div class="panel-head">
+                    <h2>CPU 告警记录</h2>
+                    <span class="panel-sub">CPU 持续超阈值时自动抓取进程快照</span>
+                </div>
+                <div class="alerts-wrap">
+                    <table class="alert-table">
+                        <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>CPU</th>
+                                <th>内存</th>
+                                <th>进程数</th>
+                                <th>触发原因</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="alerts-list">
+                            <tr><td colspan="6" class="alert-empty">暂无告警记录</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 设备信息 -->
+            <section class="panel">
+                <div class="panel-head"><h2>设备信息</h2></div>
+                <div class="info-grid" id="info-grid">
+                    <div class="info-item"><span class="info-key">主机名</span><span class="info-val" id="i-hostname">--</span></div>
+                    <div class="info-item"><span class="info-key">操作系统</span><span class="info-val" id="i-os">--</span></div>
+                    <div class="info-item"><span class="info-key">平台版本</span><span class="info-val" id="i-platform">--</span></div>
+                    <div class="info-item"><span class="info-key">CPU 型号</span><span class="info-val" id="i-cpu">--</span></div>
+                    <div class="info-item"><span class="info-key">核心数</span><span class="info-val" id="i-cores">--</span></div>
+                    <div class="info-item"><span class="info-key">启动时间</span><span class="info-val" id="i-boot">--</span></div>
+                </div>
+            </section>
+
+            <footer class="footer">
+                <span class="foot-brand">系统状态监控器</span>
+                <span class="foot-sep">·</span>
+                <span>数据每分钟采集，保留7天</span>
+                <span class="foot-sep">·</span>
+                <a class="foot-link" href="https://www.buguagaoshu.com" target="_blank">不挂高数出品</a>
+            </footer>
+        </main>
+    </div>
+
+    <!-- 折线图 tooltip -->
+    <div id="chart-tooltip" class="chart-tooltip"></div>
+
+    <!-- 告警详情弹窗 -->
+    <div id="alert-modal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-head">
+                <h3>进程快照详情</h3>
+                <button id="alert-modal-close" class="modal-close">×</button>
+            </div>
+            <div id="alert-modal-body" class="modal-body"></div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

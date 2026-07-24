@@ -1,0 +1,14 @@
+{
+  "port": 8086,
+  "auth": { "enabled": false, "username": "admin", "password": "admin" },
+  "db_path": "data/rpi-status.db",
+  "collect_interval_seconds": 60,
+  "retention_days": 7,
+  "public_ip_check_interval_seconds": 3600,
+  "alert": {
+    "enabled": true,
+    "cpu_threshold": 80,
+    "duration_seconds": 60,
+    "cooldown_seconds": 300
+  }
+}
