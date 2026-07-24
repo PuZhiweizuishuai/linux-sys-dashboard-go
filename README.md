@@ -1,6 +1,6 @@
 # Linux System Status Monitor Dashboard
 
-[中文](README_ZH_CN.md)
+## [中文](./README_zh_CN.md)
 
 A lightweight Linux system monitoring dashboard built with Go.
 

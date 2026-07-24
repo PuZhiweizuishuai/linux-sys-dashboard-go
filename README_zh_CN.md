@@ -1,6 +1,6 @@
 # Linux 系统状态监控面板
 
-[English](README.md)
+## [English](./README.md)
 
 一款使用 GO 开发的 Linux 系统状态监控面板
 
