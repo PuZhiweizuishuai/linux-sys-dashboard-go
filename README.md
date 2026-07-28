@@ -7,6 +7,7 @@ A lightweight Linux system monitoring dashboard built with Go.
 ## Features
 
 - Monitor real-time system status including CPU, memory, disk, and network usage
+- Monitor system process usage
 - Visualize current and historical system metrics
 - Toggle between light and dark themes
 - Support for multiple languages (English, Chinese, Korean, Japanese) or more

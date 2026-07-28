@@ -37,6 +37,18 @@ function fmtTime(ts) {
     return d.toLocaleString(LOCALES[currentLang] || 'en-US', { hour12: false });
 }
 
+// 格式化累计 CPU 时间（秒），对应 top 的 TIME+ 列：m:ss 或 h:mm:ss
+function fmtCpuTime(sec) {
+    if (sec == null || isNaN(sec) || sec < 0) return '--';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    if (m >= 60) {
+        const h = Math.floor(m / 60);
+        return `${h}:${String(m % 60).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+    return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 // 颜色根据数值变化
 function pctColor(p) {
     if (p < 50) return '#34e0a1';
@@ -80,14 +92,17 @@ $('#theme-toggle').addEventListener('click', toggleTheme);
 // 翻译文案通过 web/i18n/*.json 配置文件提供，新增语言只需添加对应的 xx.json
 // 并在 web/i18n/languages.json 中登记。默认中文，用户选择持久化到 localStorage。
 const LANG_KEY = 'rpi_lang';
-const LOCALES = { zh: 'zh-CN', en: 'en-US', ja: 'ja-JP', ko: 'ko-KR' };
+const LOCALES = { zh: 'zh-CN', en: 'en-US', ja: 'ja-JP', ko: 'ko-KR', ru: 'ru-RU', de: 'de-DE', fr: 'fr-FR' };
 let currentLang = 'zh';
 let i18n = {};                 // 当前语言翻译表
 let availableLangs = [         // 可用语言（从 languages.json 加载，失败时回退）
     { code: 'zh', name: '中文', short: '中' },
     { code: 'en', name: 'English', short: 'EN' },
     { code: 'ja', name: '日本語', short: '日' },
-    { code: 'ko', name: '한국어', short: '한' }
+    { code: 'ko', name: '한국어', short: '한' },
+    { code: 'ru', name: 'Русский', short: 'Рус' },
+    { code: 'de', name: 'Deutsch', short: 'De' },
+    { code: 'fr', name: 'Français', short: 'Fr' }
 ];
 let appStarted = false;        // 是否已进入主应用：切换语言时据此决定是否重渲染动态内容
 // 语言版本号：每次切换语言递增，用于强制重建含文案的动态区块（多核/网络/告警）以刷新译文
@@ -188,6 +203,8 @@ async function setLanguage(code) {
         refreshInfo();
         refreshHistory();
         refreshAlerts();
+        // 进程弹窗处于打开状态时，同步刷新表头与摘要译文
+        if (!$('#procs-modal').classList.contains('hidden')) refreshProcs();
     }
 }
 
@@ -751,6 +768,38 @@ async function refreshHistory() {
     } catch (e) { /* ignore */ }
 }
 
+// ============ 自定义确认弹框（玻璃拟态，替代原生 confirm） ============
+// 返回 Promise<boolean>：true=确认，false=取消；支持点击遮罩 / Esc 取消
+function showConfirm(message, opts = {}) {
+    return new Promise((resolve) => {
+        const modal = $('#confirm-modal');
+        const okBtn = $('#confirm-ok');
+        const cancelBtn = $('#confirm-cancel');
+        setText($('#confirm-title'), opts.title || t('common.confirm.title'));
+        setText($('#confirm-message'), message);
+        setText(okBtn, opts.okText || t('common.confirm.ok'));
+        setText(cancelBtn, opts.cancelText || t('common.confirm.cancel'));
+        modal.classList.remove('hidden');
+
+        function cleanup() {
+            modal.classList.add('hidden');
+            okBtn.removeEventListener('click', onOk);
+            cancelBtn.removeEventListener('click', onCancel);
+            modal.removeEventListener('click', onOverlay);
+            document.removeEventListener('keydown', onEsc);
+        }
+        function onOk() { cleanup(); resolve(true); }
+        function onCancel() { cleanup(); resolve(false); }
+        function onOverlay(e) { if (e.target === modal) onCancel(); }
+        function onEsc(e) { if (e.key === 'Escape') onCancel(); }
+
+        okBtn.addEventListener('click', onOk);
+        cancelBtn.addEventListener('click', onCancel);
+        modal.addEventListener('click', onOverlay);
+        document.addEventListener('keydown', onEsc);
+    });
+}
+
 // ============ 渲染：CPU 告警记录 ============
 async function refreshAlerts() {
     try {
@@ -769,18 +818,41 @@ async function refreshAlerts() {
         let html = '';
         list.forEach(a => {
             const cpuC = pctColor(a.cpu_overall);
+            // 来源徽标：区分系统告警自动抓取与用户手动采集
+            const badge = a.source === 'manual'
+                ? `<span class="src-badge manual">${t('alert.src.manual')}</span>`
+                : `<span class="src-badge alert">${t('alert.src.alert')}</span>`;
             html += `<tr>
                 <td>${fmtTime(a.timestamp)}</td>
                 <td style="color:${cpuC};font-weight:600">${(a.cpu_overall || 0).toFixed(1)}%</td>
                 <td>${(a.mem_percent || 0).toFixed(1)}%</td>
                 <td>${a.process_count || 0}</td>
-                <td class="alert-reason">${a.reason || '--'}</td>
-                <td><button class="ghost-btn alert-view-btn" data-id="${a.id}">${t('alerts.view')}</button></td>
+                <td class="alert-reason">${badge}${escapeHtml(a.reason || '')}</td>
+                <td><div class="alert-actions">
+                    <button class="ghost-btn alert-view-btn" data-id="${a.id}">${t('alerts.view')}</button>
+                    <button class="ghost-btn alert-delete-btn" data-id="${a.id}">${t('alerts.delete')}</button>
+                </div></td>
             </tr>`;
         });
         tb.innerHTML = html;
         $$('.alert-view-btn').forEach(btn => {
             btn.addEventListener('click', () => openAlertDetail(btn.dataset.id));
+        });
+        $$('.alert-delete-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const ok = await showConfirm(t('alerts.delete.confirm'));
+                if (!ok) return;
+                btn.disabled = true;
+                try {
+                    const res = await api(`/api/alerts?id=${btn.dataset.id}`, { method: 'DELETE' });
+                    const data = await res.json();
+                    if (data && data.ok) refreshAlerts();
+                    else btn.disabled = false;
+                } catch (e) {
+                    // 会话失效时 api() 已触发登录流程，无需额外处理
+                    btn.disabled = false;
+                }
+            });
         });
     } catch (e) { /* ignore */ }
 }
@@ -796,10 +868,12 @@ async function openAlertDetail(id) {
             const c = pctColor(p.cpu_percent);
             rows += `<tr>
                 <td>${p.pid}</td>
+                <td>${escapeHtml(p.user || '--')}</td>
                 <td class="proc-name" title="${escapeHtml(p.command)}">${escapeHtml(p.name || '--')}</td>
                 <td style="color:${c};font-weight:600">${(p.cpu_percent || 0).toFixed(1)}%</td>
                 <td>${(p.mem_percent || 0).toFixed(1)}%</td>
                 <td>${fmtBytes(p.rss)}</td>
+                <td>${fmtCpuTime(p.cpu_time)}</td>
                 <td class="proc-cmd" title="${escapeHtml(p.command)}">${escapeHtml(p.command || '--')}</td>
             </tr>`;
         });
@@ -812,8 +886,8 @@ async function openAlertDetail(id) {
         </div>`;
         $('#alert-modal-body').innerHTML = summary +
             `<div class="alert-table-scroll"><table class="alert-table proc-table">
-                <thead><tr><th>${t('alerts.detail.pid')}</th><th>${t('alerts.detail.pname')}</th><th>${t('alerts.detail.cpu')}</th><th>${t('alerts.detail.mem')}</th><th>${t('alerts.detail.rss')}</th><th>${t('alerts.detail.cmd')}</th></tr></thead>
-                <tbody>${rows || `<tr><td colspan="6" class="alert-empty">${t('alerts.detail.nodata')}</td></tr>`}</tbody>
+                <thead><tr><th>${t('alerts.detail.pid')}</th><th>${t('alerts.detail.user')}</th><th>${t('alerts.detail.pname')}</th><th>${t('alerts.detail.cpu')}</th><th>${t('alerts.detail.mem')}</th><th>${t('alerts.detail.rss')}</th><th>${t('alerts.detail.cputime')}</th><th>${t('alerts.detail.cmd')}</th></tr></thead>
+                <tbody>${rows || `<tr><td colspan="8" class="alert-empty">${t('alerts.detail.nodata')}</td></tr>`}</tbody>
             </table></div>`;
         $('#alert-modal').classList.remove('hidden');
     } catch (e) { /* ignore */ }
@@ -827,6 +901,123 @@ function escapeHtml(s) {
 $('#alert-modal-close').addEventListener('click', () => $('#alert-modal').classList.add('hidden'));
 $('#alert-modal').addEventListener('click', (e) => {
     if (e.target.id === 'alert-modal') $('#alert-modal').classList.add('hidden');
+});
+
+// ============ 运行进程弹窗 ============
+// 按需加载：首页默认不请求进程数据，仅在用户打开弹窗时轮询 /api/processes，关闭即停止。
+let procsTimer = null;
+let procsHeadLang = -1;            // 表头语言版本，语言切换时强制重建表头刷新列名译文
+const procsRowMap = new Map();     // pid -> <tr>：按 PID 复用行做就地更新，避免每轮重建整表造成闪烁
+
+async function refreshProcs() {
+    try {
+        const res = await api('/api/processes');
+        const list = await res.json();
+        renderProcs(list || []);
+    } catch (e) {
+        // 会话失效：停止轮询并交由 api() 已触发的登录流程处理
+        if (e && e.message === ERR_NOT_AUTH) closeProcsModal();
+    }
+}
+
+function renderProcs(procs) {
+    const body = $('#procs-modal-body');
+    if (!body) return;
+    // 语言切换或首次：重建表头骨架（列名走 i18n）
+    if (procsHeadLang !== langVersion) {
+        body.innerHTML =
+            `<div class="procs-summary" id="procs-summary"></div>` +
+            `<div class="alert-table-scroll"><table class="alert-table proc-table" id="procs-table">` +
+            `<thead><tr>` +
+            `<th>${t('alerts.detail.pid')}</th><th>${t('alerts.detail.user')}</th><th>${t('alerts.detail.pname')}</th>` +
+            `<th>${t('alerts.detail.cpu')}</th><th>${t('alerts.detail.mem')}</th>` +
+            `<th>${t('alerts.detail.rss')}</th><th>${t('alerts.detail.cputime')}</th><th>${t('alerts.detail.cmd')}</th>` +
+            `</tr></thead><tbody id="procs-tbody"></tbody></table></div>`;
+        procsRowMap.clear();
+        procsHeadLang = langVersion;
+    }
+    setText($('#procs-summary'), t('procs.count', { n: procs.length }));
+    const tb = $('#procs-tbody');
+    if (!procs.length) {
+        if (tb.dataset.empty !== '1') {
+            tb.innerHTML = `<tr><td colspan="8" class="alert-empty">${t('alerts.detail.nodata')}</td></tr>`;
+            tb.dataset.empty = '1';
+        }
+        procsRowMap.clear();
+        return;
+    }
+    if (tb.dataset.empty === '1') { tb.innerHTML = ''; delete tb.dataset.empty; }
+
+    const seen = new Set();
+    const frag = document.createDocumentFragment();
+    procs.forEach(p => {
+        const pid = p.pid;
+        seen.add(pid);
+        let row = procsRowMap.get(pid);
+        if (!row) {
+            row = document.createElement('tr');
+            row.innerHTML = `<td class="proc-pid"></td><td class="proc-user"></td><td class="proc-name"></td><td class="proc-cpu"></td><td class="proc-mem"></td><td class="proc-rss"></td><td class="proc-time"></td><td class="proc-cmd"></td>`;
+            procsRowMap.set(pid, row);
+        }
+        const c = row.children;
+        setText(c[0], pid);
+        setText(c[1], p.user || '--');
+        setText(c[2], p.name || '--');
+        c[2].title = p.command || '';
+        setText(c[3], (p.cpu_percent || 0).toFixed(1) + '%');
+        c[3].style.color = pctColor(p.cpu_percent); c[3].style.fontWeight = '600';
+        setText(c[4], (p.mem_percent || 0).toFixed(1) + '%');
+        setText(c[5], fmtBytes(p.rss));
+        setText(c[6], fmtCpuTime(p.cpu_time));
+        setText(c[7], p.command || '--');
+        c[7].title = p.command || '';
+        frag.appendChild(row);   // appendChild 既有节点即移动，实现按 CPU 降序重排
+    });
+    // 移除本轮已消失的进程行
+    procsRowMap.forEach((row, pid) => { if (!seen.has(pid)) { row.remove(); procsRowMap.delete(pid); } });
+    tb.appendChild(frag);
+}
+
+function openProcsModal() {
+    $('#procs-modal').classList.remove('hidden');
+    setText($('#procs-modal-body'), t('common.getting'));
+    procsRowMap.clear();
+    procsHeadLang = -1;   // 触发表头重建
+    refreshProcs();
+    if (procsTimer) clearInterval(procsTimer);
+    procsTimer = setInterval(refreshProcs, 3000);
+}
+
+function closeProcsModal() {
+    $('#procs-modal').classList.add('hidden');
+    if (procsTimer) { clearInterval(procsTimer); procsTimer = null; }
+}
+
+$('#view-procs-btn').addEventListener('click', openProcsModal);
+$('#procs-modal-close').addEventListener('click', closeProcsModal);
+$('#procs-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'procs-modal') closeProcsModal();
+});
+
+// 手动采集进程快照：保存当前进程列表（source=manual），与系统告警快照区分，供后期分析
+$('#capture-snapshot-btn').addEventListener('click', async () => {
+    const btn = $('#capture-snapshot-btn');
+    btn.disabled = true;
+    setText(btn, t('common.getting'));
+    try {
+        const res = await api('/api/processes/snapshot', { method: 'POST' });
+        const data = await res.json();
+        if (data && data.ok) {
+            setText(btn, t('procs.snapshot.saved'));
+            refreshAlerts();   // 刷新快照列表，新手动快照出现在顶部
+            setTimeout(() => { btn.disabled = false; setText(btn, t('procs.snapshot')); }, 1500);
+        } else {
+            btn.disabled = false; setText(btn, t('procs.snapshot'));
+        }
+    } catch (e) {
+        if (e && e.message === ERR_NOT_AUTH) { closeProcsModal(); return; }
+        btn.disabled = false; setText(btn, t('procs.snapshot'));
+    }
 });
 
 // ============ 启动 ============

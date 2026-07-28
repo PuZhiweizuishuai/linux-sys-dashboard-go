@@ -156,14 +156,17 @@ func GetSystemInfo() SystemInfo {
 type ProcessInfo struct {
 	PID        int32   `json:"pid"`
 	Name       string  `json:"name"`
+	User       string  `json:"user"`        // 进程所有者
 	CPUPercent float64 `json:"cpu_percent"` // 占总 CPU 容量百分比
 	MemPercent float32 `json:"mem_percent"` // 占总内存百分比
 	RSS        uint64  `json:"rss"`
+	CPUTime    float64 `json:"cpu_time"` // 累计 CPU 时间（秒），对应 top 的 TIME+
 	Command    string  `json:"command"`
 }
 
-// CollectProcesses 采集进程列表，按 CPU 占用降序返回前 30 个。
+// CollectProcesses 采集进程列表，按 CPU 占用降序返回全部。
 // 通过两次采样 cpu 时间差计算瞬时 CPU 占用（占总 CPU 容量百分比）。
+// 返回全部进程，由调用方按需截断（实时视图用配置上限，快照固定 30 条入库）。
 func CollectProcesses() []ProcessInfo {
 	procs, err := process.Processes()
 	if err != nil || len(procs) == 0 {
@@ -208,6 +211,7 @@ func CollectProcesses() []ProcessInfo {
 		if mi, err := p.MemoryInfo(); err == nil && mi != nil {
 			rss = mi.RSS
 		}
+		user, _ := p.Username()
 		cmd, _ := p.Cmdline()
 		if cmd == "" {
 			cmd = name
@@ -215,17 +219,16 @@ func CollectProcesses() []ProcessInfo {
 		recs = append(recs, ProcessInfo{
 			PID:        p.Pid,
 			Name:       name,
+			User:       user,
 			CPUPercent: cpuPct,
 			MemPercent: memPct,
 			RSS:        rss,
+			CPUTime:    t.Total(),
 			Command:    cmd,
 		})
 	}
 
 	sort.Slice(recs, func(i, j int) bool { return recs[i].CPUPercent > recs[j].CPUPercent })
-	if len(recs) > 30 {
-		recs = recs[:30]
-	}
 	return recs
 }
 

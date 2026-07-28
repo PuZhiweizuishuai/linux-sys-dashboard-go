@@ -107,6 +107,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/info", s.auth(s.handleInfo))
 	mux.HandleFunc("/api/publicip", s.auth(s.handlePublicIP))
 	mux.HandleFunc("/api/alerts", s.auth(s.handleAlerts))
+	mux.HandleFunc("/api/processes", s.auth(s.handleProcesses))
+	mux.HandleFunc("/api/processes/snapshot", s.auth(s.handleSnapshotCapture))
 
 	// 静态资源
 	fileServer := http.FileServer(http.FS(s.webFS))
@@ -256,9 +258,12 @@ func (s *Server) checkAlert(snap *collector.Snapshot) {
 		if now.Sub(highSince) >= time.Duration(ac.DurationSeconds)*time.Second &&
 			now.After(cooldownTil) {
 			procs := collector.CollectProcesses()
+			if limit := s.cfg.ProcessListLimit; limit > 0 && len(procs) > limit {
+				procs = procs[:limit]
+			}
 			reason := fmt.Sprintf("CPU %.1f%% 持续超阈值 %.0f%%（持续≥%ds）",
 				snap.CPUOverall, ac.CPUThreshold, ac.DurationSeconds)
-			_, _ = s.store.SaveProcessSnapshot(now.Unix(), snap.CPUOverall, snap.MemPercent, reason, procs)
+			_, _ = s.store.SaveProcessSnapshot(now.Unix(), snap.CPUOverall, snap.MemPercent, reason, "alert", procs)
 			s.mu.Lock()
 			s.alertCooldownTil = now.Add(time.Duration(ac.CooldownSeconds) * time.Second)
 			s.alertHighSince = time.Time{} // 记录后重置，需重新累计
@@ -279,8 +284,24 @@ func (s *Server) checkAlert(snap *collector.Snapshot) {
 	}
 }
 
-// handleAlerts 进程快照列表 / 详情。带 ?id=N 返回详情，否则返回列表。
+// handleAlerts 进程快照列表 / 详情 / 删除。
+// GET  ?id=N  返回详情；GET 无 id 返回列表；DELETE ?id=N 删除指定快照及其进程明细。
 func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
+	// DELETE: 删除指定快照（含关联的进程明细记录）
+	if r.Method == http.MethodDelete {
+		idStr := r.URL.Query().Get("id")
+		id, err := strconv.ParseInt(idStr, 10, 64)
+		if err != nil {
+			http.Error(w, "参数错误", http.StatusBadRequest)
+			return
+		}
+		if err := s.store.DeleteProcessSnapshot(id); err != nil {
+			http.Error(w, "删除失败", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+		return
+	}
 	if idStr := r.URL.Query().Get("id"); idStr != "" {
 		id, err := strconv.ParseInt(idStr, 10, 64)
 		if err != nil {
@@ -311,6 +332,50 @@ func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, list)
+}
+
+// handleProcesses 返回当前系统进程列表（按 CPU 占用降序），供前端"查看进程"弹窗实时轮询。
+// 采集含两次 CPU 采样（约 500ms）；仅在用户打开弹窗时调用，首页默认不加载。
+// 返回条数受 config.process_list_limit 控制（0=不限），默认 100。
+func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
+	procs := collector.CollectProcesses()
+	if limit := s.cfg.ProcessListLimit; limit > 0 && len(procs) > limit {
+		procs = procs[:limit]
+	}
+	if procs == nil {
+		procs = []collector.ProcessInfo{}
+	}
+	writeJSON(w, procs)
+}
+
+// handleSnapshotCapture 手动采集当前进程快照并持久化（source=manual），供后期分析。
+// 与 checkAlert 自动抓取（source=alert）通过 source 字段区分。
+func (s *Server) handleSnapshotCapture(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "方法不允许", http.StatusMethodNotAllowed)
+		return
+	}
+	procs := collector.CollectProcesses()
+	if limit := s.cfg.ProcessListLimit; limit > 0 && len(procs) > limit {
+		procs = procs[:limit]
+	}
+	now := time.Now()
+	s.mu.Lock()
+	var cpuOverall, memPercent float64
+	if s.latest != nil {
+		cpuOverall = s.latest.CPUOverall
+		memPercent = s.latest.MemPercent
+	}
+	s.mu.Unlock()
+	id, err := s.store.SaveProcessSnapshot(now.Unix(), cpuOverall, memPercent, "", "manual", procs)
+	if err != nil {
+		http.Error(w, "保存失败", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, struct {
+		OK bool  `json:"ok"`
+		ID int64 `json:"id"`
+	}{OK: true, ID: id})
 }
 
 func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {

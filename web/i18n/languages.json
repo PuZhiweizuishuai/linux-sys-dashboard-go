@@ -2,5 +2,8 @@
   { "code": "zh", "name": "中文", "short": "中" },
   { "code": "en", "name": "English", "short": "EN" },
   { "code": "ja", "name": "日本語", "short": "日" },
-  { "code": "ko", "name": "한국어", "short": "한" }
+  { "code": "ko", "name": "한국어", "short": "한" },
+  { "code": "ru", "name": "Русский", "short": "Ру" },
+  { "code": "de", "name": "Deutsch", "short": "De" },
+  { "code": "fr", "name": "Français", "short": "Fr" }
 ]

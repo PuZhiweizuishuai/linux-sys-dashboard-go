@@ -15,6 +15,7 @@ type Config struct {
 	CollectInterval  int         `json:"collect_interval_seconds"`
 	RetentionDays    int         `json:"retention_days"`
 	PublicIPInterval int         `json:"public_ip_check_interval_seconds"`
+	ProcessListLimit int         `json:"process_list_limit"` // 进程列表最大显示条数，0=不限
 	Alert            AlertConfig `json:"alert"`
 }
 
@@ -48,6 +49,7 @@ func Default() *Config {
 		CollectInterval:  60,
 		RetentionDays:    7,
 		PublicIPInterval: 300,
+		ProcessListLimit: 100,
 		Alert: AlertConfig{
 			Enabled:         true,
 			CPUThreshold:    80,
@@ -97,6 +99,9 @@ func Load() (*Config, error) {
 	}
 	if cfg.PublicIPInterval <= 0 {
 		cfg.PublicIPInterval = 300
+	}
+	if cfg.ProcessListLimit < 0 {
+		cfg.ProcessListLimit = 100
 	}
 	if cfg.Alert.CPUThreshold <= 0 {
 		cfg.Alert.CPUThreshold = 80

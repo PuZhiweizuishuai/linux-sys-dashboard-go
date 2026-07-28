@@ -33,6 +33,7 @@ type ProcessSnapshotSummary struct {
 	MemPercent   float64 `json:"mem_percent"`
 	Reason       string  `json:"reason"`
 	ProcessCount int     `json:"process_count"`
+	Source       string  `json:"source"` // alert=告警自动抓取, manual=手动采集
 }
 
 // ProcessSnapshotDetail 进程快照详情
@@ -85,7 +86,8 @@ func (s *Store) init() error {
 		timestamp INTEGER NOT NULL,
 		cpu_overall REAL,
 		mem_percent REAL,
-		reason TEXT
+		reason TEXT,
+		source TEXT
 	);
 	CREATE INDEX IF NOT EXISTS idx_ps_ts ON process_snapshots(timestamp);
 
@@ -94,13 +96,48 @@ func (s *Store) init() error {
 		snapshot_id INTEGER NOT NULL,
 		pid INTEGER,
 		name TEXT,
+		user_name TEXT,
 		cpu_percent REAL,
 		mem_percent REAL,
 		rss INTEGER,
+		cpu_time REAL,
 		command TEXT
 	);
 	CREATE INDEX IF NOT EXISTS idx_pr_sid ON process_records(snapshot_id);`
 	_, err := s.db.Exec(schema)
+	if err != nil {
+		return err
+	}
+	// 迁移：旧库 process_snapshots 无 source 列，补充以区分告警/手动快照
+	if err := s.addColumnIfMissing("process_snapshots", "source", "TEXT"); err != nil {
+		return err
+	}
+	// 迁移：旧库 process_records 无 user_name / cpu_time 列，补充以支持新增展示字段
+	if err := s.addColumnIfMissing("process_records", "user_name", "TEXT"); err != nil {
+		return err
+	}
+	return s.addColumnIfMissing("process_records", "cpu_time", "REAL")
+}
+
+// addColumnIfMissing 为已存在的表补充列（SQLite 不支持 ADD COLUMN IF NOT EXISTS，故先查 PRAGMA）
+func (s *Store) addColumnIfMissing(table, column, colType string) error {
+	rows, err := s.db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == column {
+			return nil // 列已存在
+		}
+	}
+	_, err = s.db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column, colType))
 	return err
 }
 
@@ -140,29 +177,29 @@ func (s *Store) Cleanup(retentionDays int) (int64, error) {
 }
 
 // SaveProcessSnapshot 保存一次 CPU 告警进程快照，返回快照 id
-func (s *Store) SaveProcessSnapshot(ts int64, cpuOverall, memPercent float64, reason string, procs []collector.ProcessInfo) (int64, error) {
+func (s *Store) SaveProcessSnapshot(ts int64, cpuOverall, memPercent float64, reason, source string, procs []collector.ProcessInfo) (int64, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, err
 	}
 	res, err := tx.Exec(
-		`INSERT INTO process_snapshots (timestamp, cpu_overall, mem_percent, reason) VALUES (?,?,?,?)`,
-		ts, cpuOverall, memPercent, reason)
+		`INSERT INTO process_snapshots (timestamp, cpu_overall, mem_percent, reason, source) VALUES (?,?,?,?,?)`,
+		ts, cpuOverall, memPercent, reason, source)
 	if err != nil {
 		_ = tx.Rollback()
 		return 0, err
 	}
 	id, _ := res.LastInsertId()
 	stmt, err := tx.Prepare(
-		`INSERT INTO process_records (snapshot_id, pid, name, cpu_percent, mem_percent, rss, command)
-		 VALUES (?,?,?,?,?,?,?)`)
+		`INSERT INTO process_records (snapshot_id, pid, name, user_name, cpu_percent, mem_percent, rss, cpu_time, command)
+		 VALUES (?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		_ = tx.Rollback()
 		return 0, err
 	}
 	defer stmt.Close()
 	for _, p := range procs {
-		if _, err := stmt.Exec(id, p.PID, p.Name, p.CPUPercent, p.MemPercent, p.RSS, p.Command); err != nil {
+		if _, err := stmt.Exec(id, p.PID, p.Name, p.User, p.CPUPercent, p.MemPercent, p.RSS, p.CPUTime, p.Command); err != nil {
 			_ = tx.Rollback()
 			return 0, err
 		}
@@ -173,13 +210,31 @@ func (s *Store) SaveProcessSnapshot(ts int64, cpuOverall, memPercent float64, re
 	return id, nil
 }
 
+// DeleteProcessSnapshot 删除指定进程快照及其关联的进程明细记录
+func (s *Store) DeleteProcessSnapshot(id int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	// 先删子表（进程明细），再删主表（快照摘要），避免外键引用残留
+	if _, err := tx.Exec(`DELETE FROM process_records WHERE snapshot_id = ?`, id); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM process_snapshots WHERE id = ?`, id); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
 // ListProcessSnapshots 查询最近的进程快照摘要列表（按时间倒序）
 func (s *Store) ListProcessSnapshots(limit int) ([]ProcessSnapshotSummary, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
 	rows, err := s.db.Query(
-		`SELECT ps.id, ps.timestamp, ps.cpu_overall, ps.mem_percent, ps.reason,
+		`SELECT ps.id, ps.timestamp, ps.cpu_overall, ps.mem_percent, ps.reason, COALESCE(ps.source,'alert'),
 		        (SELECT COUNT(*) FROM process_records pr WHERE pr.snapshot_id = ps.id) AS cnt
 		 FROM process_snapshots ps ORDER BY ps.timestamp DESC LIMIT ?`, limit)
 	if err != nil {
@@ -189,7 +244,7 @@ func (s *Store) ListProcessSnapshots(limit int) ([]ProcessSnapshotSummary, error
 	var list []ProcessSnapshotSummary
 	for rows.Next() {
 		var p ProcessSnapshotSummary
-		if err := rows.Scan(&p.ID, &p.Timestamp, &p.CPUOverall, &p.MemPercent, &p.Reason, &p.ProcessCount); err != nil {
+		if err := rows.Scan(&p.ID, &p.Timestamp, &p.CPUOverall, &p.MemPercent, &p.Reason, &p.Source, &p.ProcessCount); err != nil {
 			return nil, err
 		}
 		list = append(list, p)
@@ -201,10 +256,10 @@ func (s *Store) ListProcessSnapshots(limit int) ([]ProcessSnapshotSummary, error
 func (s *Store) GetProcessSnapshot(id int64) (*ProcessSnapshotDetail, error) {
 	var d ProcessSnapshotDetail
 	err := s.db.QueryRow(
-		`SELECT id, timestamp, cpu_overall, mem_percent, reason,
+		`SELECT id, timestamp, cpu_overall, mem_percent, reason, COALESCE(source,'alert'),
 		        (SELECT COUNT(*) FROM process_records pr WHERE pr.snapshot_id = ps.id)
 		 FROM process_snapshots ps WHERE id = ?`, id).
-		Scan(&d.ID, &d.Timestamp, &d.CPUOverall, &d.MemPercent, &d.Reason, &d.ProcessCount)
+		Scan(&d.ID, &d.Timestamp, &d.CPUOverall, &d.MemPercent, &d.Reason, &d.Source, &d.ProcessCount)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -212,7 +267,7 @@ func (s *Store) GetProcessSnapshot(id int64) (*ProcessSnapshotDetail, error) {
 		return nil, err
 	}
 	rows, err := s.db.Query(
-		`SELECT pid, name, cpu_percent, mem_percent, rss, command
+		`SELECT pid, name, user_name, cpu_percent, mem_percent, rss, cpu_time, command
 		 FROM process_records WHERE snapshot_id = ? ORDER BY cpu_percent DESC`, id)
 	if err != nil {
 		return nil, err
@@ -220,7 +275,7 @@ func (s *Store) GetProcessSnapshot(id int64) (*ProcessSnapshotDetail, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var p collector.ProcessInfo
-		if err := rows.Scan(&p.PID, &p.Name, &p.CPUPercent, &p.MemPercent, &p.RSS, &p.Command); err != nil {
+		if err := rows.Scan(&p.PID, &p.Name, &p.User, &p.CPUPercent, &p.MemPercent, &p.RSS, &p.CPUTime, &p.Command); err != nil {
 			return nil, err
 		}
 		d.Processes = append(d.Processes, p)

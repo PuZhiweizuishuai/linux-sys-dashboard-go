@@ -154,31 +154,14 @@
                 </div>
             </section>
 
-            <!-- 网络 -->
-            <section class="panel">
-                <div class="panel-head">
-                    <h2 data-i18n="panel.network">网络信息</h2>
-                    <button id="refresh-ip-btn" class="ghost-btn" data-i18n="net.refresh">刷新公网IP</button>
-                </div>
-                <div class="net-grid">
-                    <div class="net-card public-card">
-                        <div class="net-card-head">
-                            <span class="net-icon">🌐</span>
-                            <span class="net-name" data-i18n="net.public">公网地址</span>
-                        </div>
-                        <div class="ip-row"><span class="ip-label" data-i18n="net.ipv4">IPv4</span><span class="ip-value" id="pub-ipv4">获取中...</span></div>
-                        <div class="ip-row"><span class="ip-label" data-i18n="net.ipv6">IPv6</span><span class="ip-value" id="pub-ipv6">获取中...</span></div>
-                        <div class="ip-row"><span class="ip-label" data-i18n="net.updated">更新</span><span class="ip-value" id="pub-updated">--</span></div>
-                    </div>
-                    <div id="net-cards" class="net-cards-list"></div>
-                </div>
-            </section>
-
             <!-- CPU 告警记录 -->
             <section class="panel">
                 <div class="panel-head">
-                    <h2 data-i18n="panel.alerts">CPU 告警记录</h2>
-                    <span class="panel-sub" data-i18n="alerts.sub">CPU 持续超阈值时自动抓取进程快照</span>
+                    <div class="panel-head-left">
+                        <h2 data-i18n="panel.alerts">CPU 告警记录</h2>
+                        <span class="panel-sub" data-i18n="alerts.sub">CPU 持续超阈值时自动抓取进程快照</span>
+                    </div>
+                    <button id="view-procs-btn" class="ghost-btn" data-i18n="procs.view">查看进程</button>
                 </div>
                 <div class="alerts-wrap">
                     <table class="alert-table">
@@ -196,6 +179,26 @@
                             <tr><td colspan="6" class="alert-empty" data-i18n="alerts.empty">暂无告警记录</td></tr>
                         </tbody>
                     </table>
+                </div>
+            </section>
+
+            <!-- 网络 -->
+            <section class="panel">
+                <div class="panel-head">
+                    <h2 data-i18n="panel.network">网络信息</h2>
+                    <button id="refresh-ip-btn" class="ghost-btn" data-i18n="net.refresh">刷新公网IP</button>
+                </div>
+                <div class="net-grid">
+                    <div class="net-card public-card">
+                        <div class="net-card-head">
+                            <span class="net-icon">🌐</span>
+                            <span class="net-name" data-i18n="net.public">公网地址</span>
+                        </div>
+                        <div class="ip-row"><span class="ip-label" data-i18n="net.ipv4">IPv4</span><span class="ip-value" id="pub-ipv4">获取中...</span></div>
+                        <div class="ip-row"><span class="ip-label" data-i18n="net.ipv6">IPv6</span><span class="ip-value" id="pub-ipv6">获取中...</span></div>
+                        <div class="ip-row"><span class="ip-label" data-i18n="net.updated">更新</span><span class="ip-value" id="pub-updated">--</span></div>
+                    </div>
+                    <div id="net-cards" class="net-cards-list"></div>
                 </div>
             </section>
 
@@ -236,6 +239,36 @@
                 <button id="alert-modal-close" class="modal-close">×</button>
             </div>
             <div id="alert-modal-body" class="modal-body"></div>
+        </div>
+    </div>
+
+    <!-- 运行进程弹窗 -->
+    <div id="procs-modal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-head">
+                <h3 data-i18n="procs.title">运行进程</h3>
+                <div class="modal-head-actions">
+                    <button id="capture-snapshot-btn" class="ghost-btn" data-i18n="procs.snapshot">进程快照</button>
+                    <button id="procs-modal-close" class="modal-close">×</button>
+                </div>
+            </div>
+            <div id="procs-modal-body" class="modal-body"></div>
+        </div>
+    </div>
+
+    <!-- 确认弹窗（玻璃拟态风格，替代原生 confirm） -->
+    <div id="confirm-modal" class="modal-overlay hidden">
+        <div class="modal-card confirm-card">
+            <div class="modal-head">
+                <h3 id="confirm-title" data-i18n="common.confirm.title">提示</h3>
+            </div>
+            <div class="modal-body">
+                <p id="confirm-message" class="confirm-message"></p>
+                <div class="confirm-actions">
+                    <button id="confirm-cancel" class="ghost-btn" data-i18n="common.confirm.cancel">取消</button>
+                    <button id="confirm-ok" class="danger-btn" data-i18n="common.confirm.ok">确定</button>
+                </div>
+            </div>
         </div>
     </div>
 
